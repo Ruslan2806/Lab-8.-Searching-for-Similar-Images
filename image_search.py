@@ -125,7 +125,6 @@ def search(query: np.ndarray, index: pd.DataFrame, k: int) -> pd.DataFrame:
     count = min(max(1, int(k)), len(index))
     try:
         import faiss  # type: ignore
-        # Cosine distance = 1 - inner product for L2-normalized vectors.
         db = vectors.copy()
         q = np.asarray(query, dtype=np.float32).reshape(1, -1).copy()
         faiss.normalize_L2(db)
