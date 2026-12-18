@@ -7,10 +7,10 @@ from pathlib import Path
 from typing import Iterable
 
 import cv2
+import faiss
 import numpy as np
 import pandas as pd
 from sklearn.cluster import MiniBatchKMeans
-from sklearn.neighbors import NearestNeighbors
 
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", ".tiff"}
 
@@ -121,24 +121,16 @@ def load_artifacts(artifact_dir: str | Path, signature: str):
 def search(query: np.ndarray, index: pd.DataFrame, k: int) -> pd.DataFrame:
     if index.empty:
         return index.assign(distance=pd.Series(dtype=float))
-    vectors = np.asarray(index["vector"].tolist(), dtype=np.float32)
+    vectors = np.ascontiguousarray(index["vector"].tolist(), dtype=np.float32)
     count = min(max(1, int(k)), len(index))
-    try:
-        import faiss  # type: ignore
-        db = vectors.copy()
-        q = np.asarray(query, dtype=np.float32).reshape(1, -1).copy()
-        faiss.normalize_L2(db)
-        faiss.normalize_L2(q)
-        faiss_index = faiss.IndexFlatIP(db.shape[1])
-        faiss_index.add(db)
-        similarities, ids = faiss_index.search(q, count)
-        result = index.iloc[ids[0]].copy()
-        result["distance"] = 1.0 - similarities[0]
-        return result.sort_values("distance")
-    except ImportError:
-        nn = NearestNeighbors(n_neighbors=count, metric="cosine", algorithm="brute", n_jobs=-1)
-        nn.fit(vectors)
-        distances, ids = nn.kneighbors(np.asarray(query, dtype=np.float32).reshape(1, -1))
-        result = index.iloc[ids[0]].copy()
-        result["distance"] = distances[0]
-        return result.sort_values("distance")
+    db = vectors.copy()
+    q = np.ascontiguousarray(query, dtype=np.float32).reshape(1, -1)
+    faiss.normalize_L2(db)
+    faiss.normalize_L2(q)
+
+    faiss_index = faiss.IndexFlatIP(db.shape[1])
+    faiss_index.add(db)
+    similarities, ids = faiss_index.search(q, count)
+    result = index.iloc[ids[0]].copy()
+    result["distance"] = 1.0 - similarities[0]
+    return result.sort_values("distance")
